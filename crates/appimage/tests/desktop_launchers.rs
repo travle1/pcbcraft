@@ -8,7 +8,12 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Output},
+    sync::Mutex,
 };
+
+// A concurrent child can inherit a writable runtime descriptor until exec, causing
+// ETXTBSY in the test launching that runtime. Keep fixture creation and launches together.
+static LAUNCHER: Mutex<()> = Mutex::new(());
 
 const PACKAGER: &str = env!("CARGO_BIN_EXE_pcbcraft-appimage");
 /// The SquashFS compression ID of zlib, the one method every SquashFS reader must support.
@@ -64,6 +69,7 @@ fn run(program: &Path, work: &Path, target: Option<&Path>, args: &[&str]) -> Out
 
 #[test]
 fn the_payload_uses_the_compression_every_squashfs_reader_supports() {
+    let _guard = LAUNCHER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let work = tempfile::tempdir().unwrap();
     let image = fs::read(pack(work.path())).unwrap();
     let superblock = &image[payload_offset(&image)..];
@@ -73,6 +79,7 @@ fn the_payload_uses_the_compression_every_squashfs_reader_supports() {
 
 #[test]
 fn the_image_starts_its_own_payload() {
+    let _guard = LAUNCHER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let work = tempfile::tempdir().unwrap();
     let image = pack(work.path());
     let output = run(&image, work.path(), None, &["--cli", "--version"]);
@@ -93,6 +100,7 @@ fn the_image_starts_its_own_payload() {
 /// image in `TARGET_APPIMAGE`.
 #[test]
 fn a_runtime_copy_starts_the_image_named_by_the_launcher() {
+    let _guard = LAUNCHER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let work = tempfile::tempdir().unwrap();
     let image = pack(work.path());
     let bytes = fs::read(&image).unwrap();
@@ -114,6 +122,7 @@ fn a_runtime_copy_starts_the_image_named_by_the_launcher() {
 /// receives the absolute path of the image file, which in-place update needs to replace it.
 #[test]
 fn a_runtime_copy_reports_the_absolute_path_of_the_image_file() {
+    let _guard = LAUNCHER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let work = tempfile::tempdir().unwrap();
     let image = pack(work.path());
     let copy = runtime_copy(work.path(), &image);
@@ -134,6 +143,7 @@ fn a_runtime_copy_reports_the_absolute_path_of_the_image_file() {
 
 #[test]
 fn a_runtime_copy_refuses_a_target_that_is_not_an_appimage() {
+    let _guard = LAUNCHER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let work = tempfile::tempdir().unwrap();
     let image = pack(work.path());
     let copy = runtime_copy(work.path(), &image);

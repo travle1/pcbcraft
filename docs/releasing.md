@@ -73,7 +73,7 @@ On forks, desktop previews, Nightly packages and macOS release tests use
 `CI_RUNNER_MACOS_RELEASE` to a GitHub-hosted Apple Silicon label before starting
 a new build. The packaging job builds natively for ARM64, so an Intel label
 would produce the wrong architecture. Regular CI uses `CI_RUNNER_MACOS` independently.
-Fork Windows release tests have the same 210-minute limit as Windows CI.
+Fork Windows and macOS release tests have a 210-minute limit.
 
 Leave **Publish release** unchecked to review the draft and test its downloads.
 Select it to publish in the same run after tests and packaging pass; GitHub creates
