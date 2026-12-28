@@ -53,12 +53,13 @@ class ReleaseRunnerTests(unittest.TestCase):
             expected = {"linux": linux, "windows": "windows-2025", "macos": "macos-26"}
             self.assertEqual({platform.split("-")[0] for platform, _, _ in rows}, set(expected))
             for platform, label, hosted in rows:
+                mac_override = "macos-26-intel" if job == "tests" else "macos-15"
                 matrix = {"platform": platform, "runner": label, "hosted": hosted}
                 overrides = {"CI_RUNNER_MACOS_RELEASE": "macos-15", "CI_RUNNER_MACOS": "macos-26-intel"}
                 for ref in ("refs/heads/main", "refs/heads/release", "refs/heads/topic"):
                     self.assertEqual(runner(block, ref, overrides, matrix=matrix), label)
                     self.assertEqual(runner(block, ref, overrides, repository="fork/pcbcraft", matrix=matrix),
-                                     "macos-15" if platform.startswith("macos") else hosted)
+                                     mac_override if platform.startswith("macos") else hosted)
                     self.assertEqual(runner(block, ref, {}, repository="fork/pcbcraft", matrix=matrix),
                                      expected[platform.split("-")[0]])
 
