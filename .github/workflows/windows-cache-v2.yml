@@ -11,10 +11,6 @@ jobs:
     if: github.repository == 'travle1/pcbcraft'
     runs-on: windows-latest
     timeout-minutes: 210
-    strategy:
-      max-parallel: 1
-      matrix:
-        pass: [cold, warm]
     env:
       CARGO_BUILD_JOBS: ${{ vars.CI_BUILD_JOBS_WINDOWS || '2' }}
       CARGO_INCREMENTAL: '0'
@@ -28,38 +24,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - name: Match the CI Cargo home
-        shell: bash
-        run: |
-          python -B scripts/ci/setup_solidcraft_cache.py
-          echo "SCCACHE_DIR=$(cygpath -w "$PWD/.ci-rust-cache/windows-pilot")" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=2G" >> "$GITHUB_ENV"
-          echo "SCCACHE_IDLE_TIMEOUT=13500" >> "$GITHUB_ENV"
-        id: config
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .ci-rust-cache/cargo-sources.tar
-          key: pcbcraft-cargo-sources-v2-${{ steps.config.outputs.source-week }}
-          restore-keys: pcbcraft-cargo-sources-v2-
-          enableCrossOsArchive: true
-      - run: python -B scripts/ci/cargo_source_snapshot.py restore
-      - name: Restore only the cold job's compiler output
-        if: matrix.pass == 'warm'
+      - name: Restore the original compiler archive from the previous commit
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .ci-rust-cache/windows-pilot
-          key: windows-pilot-v2-${{ github.run_id }}-${{ steps.config.outputs.toolchain }}
+          key: windows-pilot-v2-52911814883-9a1a8488b81b2931
           fail-on-cache-miss: true
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+      - name: Seed the native compiler cache
+        run: Move-Item .ci-rust-cache/windows-pilot .ci-rust-cache/compiler
+      - uses: ./.github/actions/rust-build-cache
         with:
-          version: v0.20.1
-      - name: Measure time to the first test
-        env:
-          RUSTC_WRAPPER: sccache
+          target: native
+          publish: 'false'
+      - name: Measure time to the first test on the changed workspace
         run: |
+          if ($env:RUSTC_WRAPPER -ne 'sccache') { throw 'Expected the Windows wrapper' }
           $timer = [Diagnostics.Stopwatch]::StartNew()
           cargo clippy --locked --profile ci --workspace --all-targets -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -69,9 +48,3 @@ jobs:
           $total = $timer.Elapsed
           "Clippy $lint, test compilation $($total - $lint), total $total" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           sccache --show-stats
-      - name: Save the cold compiler output for the second runner
-        if: matrix.pass == 'cold'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .ci-rust-cache/windows-pilot
-          key: windows-pilot-v2-${{ github.run_id }}-${{ steps.config.outputs.toolchain }}
